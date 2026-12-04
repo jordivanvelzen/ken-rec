@@ -12,8 +12,8 @@ android {
         applicationId = "com.kendamasenses.kenrec"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.1"
 
         // Test builds can force a short restart time, in milliseconds (0 = use the setting):
         //   ./gradlew assembleDebug -PmaxRecordingMs=150000
