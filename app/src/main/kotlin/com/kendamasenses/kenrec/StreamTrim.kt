@@ -5,6 +5,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
+import java.io.File
 import java.nio.ByteBuffer
 
 /**
@@ -30,6 +31,7 @@ object StreamTrim {
         val extractor = MediaExtractor()
         var muxer: MediaMuxer? = null
         var muxerStarted = false
+        var succeeded = false
         try {
             extractor.setDataSource(inPath)
             muxer = MediaMuxer(outPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -74,15 +76,23 @@ object StreamTrim {
                 val time = extractor.sampleTime
                 if (time > endUs) break
                 val track = trackMap[extractor.sampleTrackIndex]
-                if (track != null) {
+                // Samples from before the cut keyframe (usually sound) are dropped, not piled up at
+                // time 0, which garbles the start of the clip or makes the muxer refuse it.
+                if (track != null && time >= cutStartUs) {
                     info.offset = 0
                     info.size = size
-                    info.presentationTimeUs = maxOf(0L, time - cutStartUs)
+                    info.presentationTimeUs = time - cutStartUs
                     info.flags = extractor.sampleFlags
                     muxer.writeSampleData(track, buffer, info)
                 }
                 extractor.advance()
             }
+
+            // stop() writes the file's index. If it fails the file cannot be played, so the error
+            // must reach the caller: it keeps the long recording instead of deleting it.
+            muxer.stop()
+            muxerStarted = false
+            succeeded = true
         } finally {
             try {
                 if (muxerStarted) muxer?.stop()
@@ -93,6 +103,7 @@ object StreamTrim {
             } catch (_: Exception) {
             }
             extractor.release()
+            if (!succeeded) File(outPath).delete()
         }
     }
 }
