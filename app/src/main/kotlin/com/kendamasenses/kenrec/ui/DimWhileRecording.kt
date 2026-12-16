@@ -106,8 +106,6 @@ fun DimWhileRecording(progress: RecordingProgress, dimAfterSeconds: Int, content
         touches++
     }
 
-    BackHandler(enabled = dimmed) { wake() }
-
     Box(
         Modifier
             .fillMaxSize()
@@ -122,7 +120,11 @@ fun DimWhileRecording(progress: RecordingProgress, dimAfterSeconds: Int, content
             },
     ) {
         content()
-        if (dimmed) DimScreen(progress = progress, onWake = ::wake)
+        if (dimmed) {
+            // Added after the content's own back handlers, so while the screen is dark Back only wakes it.
+            BackHandler { wake() }
+            DimScreen(progress = progress, onWake = ::wake)
+        }
     }
 }
 

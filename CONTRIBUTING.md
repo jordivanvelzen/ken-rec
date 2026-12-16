@@ -12,6 +12,9 @@ Thanks for helping. Ken Rec is a small app, so the rules are small too.
 
 ## Releasing (maintainers)
 
+Check on a real phone first. While recording: lock the phone and unlock it, and switch to another app and back
+(the trim screen must appear with what was filmed); press Back (it must ask, and Keep recording must carry on).
+
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` and commit.
 2. Push a tag: `git tag v0.1.1 && git push origin v0.1.1`. The `release` workflow builds the signed app and
    publishes it on the Releases page with a checksum file. Run the workflow by hand to build without publishing.
