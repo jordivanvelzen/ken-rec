@@ -5,8 +5,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraControl
@@ -39,7 +41,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -202,6 +206,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.CameraBody(
     var recording by remember { mutableStateOf<Recording?>(null) }
     var stopping by remember { mutableStateOf(false) }
     var restarting by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    var discarding by remember { mutableStateOf(false) }
     var elapsedMs by remember { mutableLongStateOf(0L) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -268,12 +274,18 @@ private fun androidx.compose.foundation.layout.ColumnScope.CameraBody(
                     recording = null
                     stopping = false
                     val limitReached = event.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED
-                    if (restarting || limitReached) {
+                    if (discarding) {
+                        discarding = false
+                        restarting = false
+                        file.delete()
+                    } else if (restarting || limitReached) {
                         // Throw the old recording away and start a fresh one at once.
                         restarting = false
                         file.delete()
                         start()
-                    } else if (!event.hasError() && file.length() > 0) {
+                    } else if (videoMillis(file) > 0) {
+                        // The file decides, not the error: a recording that ends early (screen locked, another
+                        // app opened, storage full) still holds what was filmed, so it goes to the trim screen.
                         onRecorded(file.absolutePath)
                     } else {
                         file.delete()
@@ -283,6 +295,28 @@ private fun androidx.compose.foundation.layout.ColumnScope.CameraBody(
                 else -> Unit
             }
         }
+    }
+
+    // Back during a recording asks first; without this it leaves the app and ends the recording.
+    BackHandler(enabled = recording != null) { confirmDiscard = true }
+    if (confirmDiscard && recording != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            containerColor = Senses.Surface,
+            title = { Text("Discard this recording?", color = Senses.Ink) },
+            text = { Text("It will be deleted and cannot be brought back.", color = Senses.Ink) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    discarding = true
+                    stopping = true
+                    recording?.stop()
+                }) { Text("Discard", color = Senses.Coral) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("Keep recording", color = Senses.Mint) }
+            },
+        )
     }
 
     val isRecording = recording != null
@@ -379,6 +413,20 @@ private fun androidx.compose.foundation.layout.ColumnScope.CameraBody(
             enabled = !stopping,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/** How long the video in [file] is, or 0 if there is nothing that plays. */
+private fun videoMillis(file: File): Long {
+    if (file.length() == 0L) return 0
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(file.absolutePath)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+    } catch (e: RuntimeException) {
+        0
+    } finally {
+        retriever.release()
     }
 }
 
